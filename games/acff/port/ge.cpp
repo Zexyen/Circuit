@@ -8,6 +8,8 @@
 #include <cstdio>
 #include <cstring>
 #include <deque>
+#include <numbers>
+#include <span>
 #include <unordered_map>
 
 namespace circuit {
@@ -125,7 +127,7 @@ std::unordered_map<u64, SeenTexture> g_seen;
 u64 g_epoch = 1;
 struct CachedTexture { u32 id; u64 used; };
 std::unordered_map<u64, CachedTexture> g_textures;
-struct BoundTexture { u32 id = 0; float scale_u = 1, scale_v = 1; };
+struct BoundTexture { u32 id = 0; gpu::Mapping map; bool target = false; };
 
 constexpr u32 kTextureBits[16] = {16, 16, 16, 32, 4, 8, 16, 32, 4, 8, 8};
 
@@ -136,7 +138,8 @@ BoundTexture bind_texture(u32 target) {
     if (format > 10) return {};
     if (in_vram(address)) {
         BoundTexture t;
-        t.id = gpu::target_texture(address & 0x1FFFFFu, target, t.scale_u, t.scale_v, w, h);
+        t.id = gpu::target_texture(address & 0x1FFFFFu, target, t.map, w, h);
+        t.target = t.id != 0;
         if (t.id) return t;
     }
     const bool swizzled = (g_cmd[0xC2] & 1) != 0 && format < 8;
@@ -155,7 +158,7 @@ BoundTexture bind_texture(u32 target) {
     if (seen.epoch != g_epoch) seen = {g_epoch, hash_bytes(src, size, shape)};
     u64 key = seen.hash;
     if (indexed) key = (key ^ g_clut_hash) * 0x9E3779B97F4A7C15ull + g_cmd[0xC5];
-    if (const auto it = g_textures.find(key); it != g_textures.end()) { it->second.used = vblank_count(); return {it->second.id, 1, 1}; }
+    if (const auto it = g_textures.find(key); it != g_textures.end()) { it->second.used = vblank_count(); return {it->second.id, {}, false}; }
 
     std::vector<u8> linear;
     if (swizzled) {
@@ -186,7 +189,7 @@ BoundTexture bind_texture(u32 target) {
     }
     const u32 id = gpu::upload(out.data(), w, h);
     g_textures[key] = {id, vblank_count()};
-    return {id, 1, 1};
+    return {id, {}, false};
 }
 
 void load_clut() {
@@ -338,15 +341,17 @@ void light(const Decoded &v, Vec3 world, Vec3 normal, u32 &color, u32 &specular)
     specular = pack(shine, 0);
 }
 
-constexpr float kWidth = 512, kHeight = 512;  // the area a render target covers, see gpu.cpp
+// The area a render target covers, see gpu.cpp. The PSP's top left corner is a margin away from the target's.
+gpu::Margin g_margin{};
+float g_width = gpu::kSize, g_height = gpu::kSize;
 
 gpu::Vertex finish_vertex(const Decoded &v, bool through, float tex_w, float tex_h) {
     gpu::Vertex out{};
     out.q = 1;
     out.fog = 1;
     if (through) {
-        out.x = v.pos.x / kWidth * 2 - 1;
-        out.y = 1 - v.pos.y / kHeight * 2;
+        out.x = (v.pos.x + g_margin.x) / g_width * 2 - 1;
+        out.y = 1 - (v.pos.y + g_margin.y) / g_height * 2;
         out.z = v.pos.z / 65535.f;
         out.w = 1;
         out.u = v.u / tex_w;
@@ -360,9 +365,9 @@ gpu::Vertex finish_vertex(const Decoded &v, bool through, float tex_w, float tex
     const float cx = view.x * p[0] + view.y * p[4] + view.z * p[8] + p[12], cy = view.x * p[1] + view.y * p[5] + view.z * p[9] + p[13];
     const float cz = view.x * p[2] + view.y * p[6] + view.z * p[10] + p[14], cw = view.x * p[3] + view.y * p[7] + view.z * p[11] + p[15];
     // Viewport and screen offset folded in, so the host's viewport can always cover the whole target.
-    const float ox = reg_f(0x45) - float(g_cmd[0x4C] & 0xFFFF) / 16.f, oy = reg_f(0x46) - float(g_cmd[0x4D] & 0xFFFF) / 16.f;
-    out.x = cx * reg_f(0x42) / kWidth * 2 + (ox / kWidth * 2 - 1) * cw;
-    out.y = -(cy * reg_f(0x43) / kHeight * 2) + (1 - oy / kHeight * 2) * cw;
+    const float ox = reg_f(0x45) - float(g_cmd[0x4C] & 0xFFFF) / 16.f + g_margin.x, oy = reg_f(0x46) - float(g_cmd[0x4D] & 0xFFFF) / 16.f + g_margin.y;
+    out.x = cx * reg_f(0x42) / g_width * 2 + (ox / g_width * 2 - 1) * cw;
+    out.y = -(cy * reg_f(0x43) / g_height * 2) + (1 - oy / g_height * 2) * cw;
     out.z = (cz * reg_f(0x44) + reg_f(0x47) * cw) / 65535.f;
     out.w = cw;
     if (g_cmd[0x17] & 1) light(v, world, normal, out.color, out.specular);
@@ -471,10 +476,60 @@ void emit_line(gpu::Vertex a, gpu::Vertex b) {
     if (a.w <= 0 || b.w <= 0) return;
     // One PSP pixel wide, across the direction it runs in the most.
     const float dx = std::fabs(a.x / a.w - b.x / b.w), dy = std::fabs(a.y / a.w - b.y / b.w);
-    const float px = dx >= dy ? 0 : 1 / kWidth, py = dx >= dy ? 1 / kHeight : 0;
+    const float px = dx >= dy ? 0 : 1 / g_width, py = dx >= dy ? 1 / g_height : 0;
     const auto shifted = [&](gpu::Vertex v, float s) { v.x += s * px * v.w; v.y += s * py * v.w; return v; };
     const gpu::Vertex q[4] = {shifted(a, -1), shifted(b, -1), shifted(b, 1), shifted(a, 1)};
     for (const int i : {0, 1, 2, 0, 2, 3}) g_triangles.push_back(q[i]);
+}
+
+// The whole screen in the buffer being drawn to, and how far past it the picture goes. The glow is made at half size.
+struct Screen { float w, h; gpu::Margin margin; };
+
+// Lets what's drawn on the whole screen into the margin as well.
+Screen widen(gpu::State &state) {
+    s32 *const s = state.scissor;
+    const Screen screen{float(s[2]), float(s[3]), {g_margin.x * float(s[2]) / 480, g_margin.y * float(s[3]) / 272}};
+    if (s[0] || s[1] || s[2] * 272 != s[3] * 480) return {screen.w, screen.h, {}};
+    const s32 x = s32(std::ceil(screen.margin.x)), y = s32(std::ceil(screen.margin.y));
+    s[0] -= x; s[1] -= y; s[2] += x; s[3] += y;
+    return screen;
+}
+
+// Backgrounds, bars and fades end where the PSP's screen does, so stretch those that touch its edge over the margin.
+void reach_edges(const Screen &screen, bool textured, bool from_target) {
+    if (screen.margin.x == 0 && screen.margin.y == 0) return;
+    struct Axis { float gpu::Vertex::*at, gpu::Vertex::*tex; float size, margin, scale, offset, low = 1e9f, high = -1e9f, tex_low = 0, tex_high = 0; };
+    for (std::size_t q = 0; q + 6 <= g_triangles.size(); q += 6) {
+        const std::span<gpu::Vertex> quad(&g_triangles[q], 6);
+        Axis axes[2] = {{&gpu::Vertex::x, &gpu::Vertex::u, screen.w, screen.margin.x, g_width / 2, g_width / 2 - g_margin.x},
+                        {&gpu::Vertex::y, &gpu::Vertex::v, screen.h, screen.margin.y, -g_height / 2, g_height / 2 - g_margin.y}};
+        bool inside = true;
+        for (Axis &a : axes) {
+            for (const gpu::Vertex &v : quad) {
+                const float at = v.*a.at * a.scale + a.offset;
+                if (at < a.low) { a.low = at; a.tex_low = v.*a.tex; }
+                if (at > a.high) { a.high = at; a.tex_high = v.*a.tex; }
+            }
+            inside &= a.low >= -1 && a.high <= a.size + 1;
+        }
+        const bool logo = textured && !from_target && axes[0].low > 1 && axes[0].high < screen.w - 1 &&
+                          std::ranges::all_of(quad, [&](const gpu::Vertex &v) { return v.color == quad[0].color; });
+        // Anything hanging over the edge is an object or a movie. Effects made from the screen always go all the way.
+        if (!inside && !from_target) continue;
+        for (const Axis &a : axes) {
+            if (a.margin == 0 || a.high - a.low < 0.01f) continue;
+            // Logos can touch the top, but unlike the backgrounds they're one flat color and never reach the sides.
+            if (logo && &a == &axes[1]) continue;
+            const float low = a.low <= 1 ? std::min(a.low, -a.margin) : a.low, high = a.high >= a.size - 1 ? std::max(a.high, a.size + a.margin) : a.high;
+            const float slope = from_target ? (a.tex_high - a.tex_low) / (a.high - a.low) : 0;
+            for (gpu::Vertex &v : quad) {
+                const float at = v.*a.at * a.scale + a.offset;
+                const float to = at - a.low < 0.01f ? low : a.high - at < 0.01f ? high : at;
+                v.*a.at = (to - a.offset) / a.scale;
+                v.*a.tex += (to - at) * slope;
+            }
+        }
+    }
 }
 
 void draw_primitive(u32 data) {
@@ -500,8 +555,12 @@ void draw_primitive(u32 data) {
     if (!index_format) g_vaddr += count * stride;
     if (!src) return;
 
+    g_margin = gpu::margin();
+    g_width = gpu::kSize + 2 * g_margin.x;
+    g_height = gpu::kSize + 2 * g_margin.y;
     BoundTexture texture;
     gpu::State state = make_state(through, texture);
+    const Screen screen = widen(state);
     const float tw = float(1u << (g_cmd[0xB8] & 15)), th = float(1u << ((g_cmd[0xB8] >> 8) & 15));
     static std::vector<gpu::Vertex> vertices;
     // Draws often use a few vertices out of a big array, so mark what's done with the draw's number instead of clearing flags.
@@ -515,8 +574,8 @@ void draw_primitive(u32 data) {
             Decoded d;
             decode_vertex(l, src + std::size_t(n) * stride, through, d);
             vertices[n] = finish_vertex(d, through, tw, th);
-            vertices[n].u *= texture.scale_u;
-            vertices[n].v *= texture.scale_v;
+            vertices[n].u = vertices[n].u * texture.map.scale_u + vertices[n].q * texture.map.offset_u;
+            vertices[n].v = vertices[n].v * texture.map.scale_v + vertices[n].q * texture.map.offset_v;
         }
         return vertices[n];
     };
@@ -534,8 +593,8 @@ void draw_primitive(u32 data) {
             for (u32 i = 0; i < count; ++i) {
                 gpu::Vertex a = vertex(i), b = a;
                 if (a.w <= 0) continue;
-                b.x += 2 / kWidth * a.w;
-                b.y -= 2 / kHeight * a.w;
+                b.x += 2 / g_width * a.w;
+                b.y -= 2 / g_height * a.w;
                 emit_quad(a, b);
             }
             state.cull = false;
@@ -551,6 +610,8 @@ void draw_primitive(u32 data) {
             break;
         default: return;
     }
+    // The world is drawn in perspective, menus and effects aren't.
+    if ((through || g_proj[11] == 0) && (type == 6 || (type == 4 && count == 4))) reach_edges(screen, texture.id != 0, texture.target);
     if (!g_triangles.empty()) gpu::draw(state, g_triangles);
 }
 
@@ -688,9 +749,24 @@ void wait_lists(Ctx &c, u32 id) {
     block(c, now_us() + 100, [id](Ctx &cc) { wait_lists(cc, id); });
 }
 
+// The game leaves out what its camera can't see. This is its function that turns the camera into the sides of that view,
+// written again so they include the margin, otherwise the ground is missing there.
+void build_view_sides(psprecomp::Runtime &, Ctx &c) {
+    const u32 view = arg(c, 0), camera = mem().load32(view);
+    c.pc = c.gpr[31];
+    if (!camera) return;
+    const auto load = [&](u32 at) { return std::bit_cast<float>(mem().load32(camera + at)); };
+    const gpu::Margin margin = gpu::margin();
+    const float half = std::tan(load(0xC0) * std::numbers::pi_v<float> / 360);
+    const float x = std::atan(half * load(0xCC) * (1 + margin.x / 240)), y = std::atan(half * (1 + margin.y / 136));
+    const float sides[] = {-std::cos(x), 0, -std::sin(x), 0, std::cos(x), 0, -std::sin(x), 0, 0, -std::cos(y), -std::sin(y), 0, 0, std::cos(y), -std::sin(y), 0, load(0xC4), load(0xC8)};
+    for (u32 i = 0; i < std::size(sides); ++i) mem().store32(view + 0x10 + i * 4, std::bit_cast<u32>(sides[i]));
+}
+
 }  // namespace
 
 void install_ge() {
+    g_rt->register_function(0x088634B8, build_view_sides, "build_view_sides");
     const char *lib = "sceGe_user";
     hle(lib, 0xE47E40E4, "sceGeEdramGetAddr", [](Ctx &c) { ret(c, 0x04000000); });
     hle(lib, 0xAB49E76A, "sceGeListEnQueue", [](Ctx &c) { enqueue(c, false); });

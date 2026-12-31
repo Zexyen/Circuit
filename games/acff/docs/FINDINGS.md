@@ -29,6 +29,12 @@
   copy and put back before it's used. The port keeps the copies on the GPU.
 - The lens flare copies 16x16 pixels of the depth buffer through the mirror at `0x04600000` to see if the sun is
   covered. The port answers with values from a few frames earlier so it never waits for the GPU.
+- Menus, the match display and full screen effects are drawn through an orthographic projection of 480x272, the world
+  through a perspective one. That's how the port knows what to stretch over the edges in other aspect ratios.
+- The glow is made from the framebuffer in 240x136 pixels at `0x154000`, then added on top.
+- What the camera can't see isn't drawn. `0x088634B8` turns the camera (field of view in degrees at `0xC0`, near and far at
+  `0xC4` and `0xC8`, aspect ratio at `0xCC`) into the four sides of its view. The port replaces it so the view includes the
+  margins.
 - Matches run at the PSP's 59.94 Hz, in step with the match clock.
 
 ## Not worked out yet

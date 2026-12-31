@@ -9,6 +9,7 @@
 #include <SDL3/SDL.h>
 
 #include <algorithm>
+#include <cmath>
 #include <cstring>
 #include <optional>
 
@@ -16,7 +17,6 @@ namespace circuit::gpu {
 namespace {
 
 constexpr u32 kTargetTexture = 0x80000000;  // marks a texture ID that is really a target's address
-constexpr u32 kSize = 512;  // PSP pixels a target covers in both directions, ge.cpp projects onto the same square
 
 struct Uniforms {
     s32 flags[4], alpha_test[4], color_ref[4], color_mask[4];
@@ -49,6 +49,8 @@ std::vector<Vertex> g_frame_vertices;
 std::vector<u32> g_snapshots;
 u32 g_next_texture = 1;
 int g_scale = 1;
+float g_aspect = 480.f / 272.f;
+u32 g_margin_x = 0, g_margin_y = 0;  // in host pixels
 constexpr u32 kProbe = 64;  // the largest depth read, only 16x16 has been seen
 SDL_GPUGraphicsPipeline *g_probe_pipeline = nullptr;
 SDL_GPUTexture *g_probe = nullptr;
@@ -73,9 +75,12 @@ SDL_GPUTexture *make_texture(SDL_GPUTextureFormat format, u32 w, u32 h, SDL_GPUT
     return t;
 }
 
+// How many host pixels this many PSP pixels are with the margin around them.
+u32 host_w(u32 w) { return w * u32(g_scale) + 2 * g_margin_x; }
+u32 host_h(u32 h) { return h * u32(g_scale) + 2 * g_margin_y; }
+
 SDL_GPUTexture *make_target() {
-    const u32 size = kSize * u32(g_scale);
-    SDL_GPUTexture *t = make_texture(SDL_GPU_TEXTUREFORMAT_R8G8B8A8_UNORM, size, size, SDL_GPU_TEXTUREUSAGE_COLOR_TARGET | SDL_GPU_TEXTUREUSAGE_SAMPLER);
+    SDL_GPUTexture *t = make_texture(SDL_GPU_TEXTUREFORMAT_R8G8B8A8_UNORM, host_w(u32(kSize)), host_h(u32(kSize)), SDL_GPU_TEXTUREUSAGE_COLOR_TARGET | SDL_GPU_TEXTUREUSAGE_SAMPLER);
     // Fresh video memory holds anything, and the game may show a buffer before it has filled it.
     if (t) {
         SDL_GPUCommandBuffer *cmd = SDL_AcquireGPUCommandBuffer(g_device);
@@ -252,7 +257,7 @@ void probe(SDL_GPUCommandBuffer *cmd, const Op &op) {
     SDL_BindGPUGraphicsPipeline(pass, g_probe_pipeline);
     const SDL_GPUTextureSamplerBinding image{g_depths[op.state.depth].texture, g_samplers[6]};
     SDL_BindGPUFragmentSamplers(pass, 0, &image, 1);
-    const s32 where[4] = {s32(op.first), s32(op.count), g_scale, 0};
+    const s32 where[4] = {s32(op.first) * g_scale + s32(g_margin_x), s32(op.count) * g_scale + s32(g_margin_y), g_scale, 0};
     SDL_PushGPUFragmentUniformData(cmd, 0, where, sizeof where);
     SDL_DrawGPUPrimitives(pass, 3, 1, 0, 0);
     SDL_EndGPURenderPass(pass);
@@ -321,7 +326,8 @@ void flush() {
         SDL_GPUGraphicsPipeline *p = pipeline(s);
         if (!p) continue;
         SDL_BindGPUGraphicsPipeline(pass, p);
-        const SDL_Rect scissor{s.scissor[0] * g_scale, s.scissor[1] * g_scale, std::max(0, s.scissor[2] - s.scissor[0]) * g_scale, std::max(0, s.scissor[3] - s.scissor[1]) * g_scale};
+        const s32 left = std::max(0, s.scissor[0] * g_scale + s32(g_margin_x)), top = std::max(0, s.scissor[1] * g_scale + s32(g_margin_y));
+        const SDL_Rect scissor{left, top, std::max(0, s.scissor[2] * g_scale + s32(g_margin_x) - left), std::max(0, s.scissor[3] * g_scale + s32(g_margin_y) - top)};
         SDL_SetGPUScissor(pass, &scissor);
         const auto channel = [](u32 c, int i) { return float((c >> (i * 8)) & 255) / 255.f; };
         SDL_SetGPUBlendConstants(pass, {channel(s.blend_fix_b, 0), channel(s.blend_fix_b, 1), channel(s.blend_fix_b, 2), 1});
@@ -417,17 +423,41 @@ void close() {
     SDL_DestroyGPUDevice(std::exchange(g_device, nullptr));
 }
 
-void set_scale(int scale) {
-    if (scale == g_scale || !g_device) { g_scale = scale; return; }
+void set_size(int scale, float aspect) {
+    aspect = std::clamp(aspect, 0.3f, 7.f);  // past this a target at 8x is bigger than the 16384 pixels a GPU can do
+    if (scale == g_scale && aspect == g_aspect) return;
+    const auto extra = [&](float wanted, int psp) { return u32(std::max(0.f, (wanted - float(psp * scale)) / 2 + 0.5f)); };
+    const u32 margin_x = extra(float(272 * scale) * aspect, 480), margin_y = extra(float(480 * scale) / aspect, 272);
+    g_aspect = aspect;
+    if (scale == g_scale && margin_x == g_margin_x && margin_y == g_margin_y) return;
     flush();
-    SDL_WaitForGPUIdle(g_device);
-    for (auto &[address, t] : g_targets) SDL_ReleaseGPUTexture(g_device, t.texture);
+    const u32 old_w = host_w(480), old_h = host_h(272);
+    g_scale = scale;
+    g_margin_x = margin_x;
+    g_margin_y = margin_y;
+    // Keep the pictures, otherwise the screen goes black for as long as the window is being resized.
+    SDL_GPUCommandBuffer *cmd = SDL_AcquireGPUCommandBuffer(g_device);
+    for (auto &[address, t] : g_targets) {
+        SDL_GPUTexture *old = std::exchange(t.texture, make_target());
+        SDL_GPUBlitInfo blit{};
+        blit.source.texture = old;
+        blit.source.w = old_w;
+        blit.source.h = old_h;
+        blit.destination.texture = t.texture;
+        blit.destination.w = host_w(480);
+        blit.destination.h = host_h(272);
+        blit.load_op = SDL_GPU_LOADOP_LOAD;
+        blit.filter = SDL_GPU_FILTER_LINEAR;
+        if (old && t.texture) SDL_BlitGPUTexture(cmd, &blit);
+        SDL_ReleaseGPUTexture(g_device, old);
+    }
+    SDL_SubmitGPUCommandBuffer(cmd);
     for (auto &[address, t] : g_depths) SDL_ReleaseGPUTexture(g_device, t.texture);
-    g_targets.clear();
     g_depths.clear();
     g_shown = nullptr;
-    g_scale = scale;
 }
+
+Margin margin() { return {float(g_margin_x) / float(g_scale), float(g_margin_y) / float(g_scale)}; }
 
 u32 upload(const u32 *rgba, u32 width, u32 height) {
     SDL_GPUTexture *t = make_texture(SDL_GPU_TEXTUREFORMAT_R8G8B8A8_UNORM, width, height, SDL_GPU_TEXTUREUSAGE_SAMPLER);
@@ -445,16 +475,18 @@ void release(u32 texture) {
 
 bool has_target(u32 address) { return g_targets.contains(address); }
 
-u32 target_texture(u32 address, u32 drawing_to, float &scale_u, float &scale_v, u32 width, u32 height) {
+u32 target_texture(u32 address, u32 drawing_to, Mapping &map, u32 width, u32 height) {
     if (!g_targets.contains(address)) return 0;
-    scale_u = float(width) / kSize;
-    scale_v = float(height) / kSize;
+    const auto mapped = [&](u32 w, u32 h) {
+        map = {float(width * u32(g_scale)) / float(w), float(height * u32(g_scale)) / float(h), float(g_margin_x) / float(w), float(g_margin_y) / float(h)};
+    };
+    mapped(host_w(u32(kSize)), host_h(u32(kSize)));
     if (address != drawing_to) return kTargetTexture | address;
     // Reading what's being drawn to needs a copy.
-    const u32 w = std::min(width, kSize), h = std::min(height, kSize), id = g_next_texture++;
-    g_textures[id] = make_texture(SDL_GPU_TEXTUREFORMAT_R8G8B8A8_UNORM, w * u32(g_scale), h * u32(g_scale), SDL_GPU_TEXTUREUSAGE_SAMPLER);
-    scale_u = scale_v = 1;
-    Op op{Op::Snapshot, {}, w * u32(g_scale), h * u32(g_scale), id};
+    const u32 w = host_w(std::min(width, u32(kSize))), h = host_h(std::min(height, u32(kSize))), id = g_next_texture++;
+    g_textures[id] = make_texture(SDL_GPU_TEXTUREFORMAT_R8G8B8A8_UNORM, w, h, SDL_GPU_TEXTUREUSAGE_SAMPLER);
+    mapped(w, h);
+    Op op{Op::Snapshot, {}, w, h, id};
     op.state.target = address;
     g_ops.push_back(op);
     g_snapshots.push_back(id);
@@ -463,14 +495,14 @@ u32 target_texture(u32 address, u32 drawing_to, float &scale_u, float &scale_v, 
 
 void draw(const State &state, const std::vector<Vertex> &triangles) {
     if (!g_targets.contains(state.target)) g_targets[state.target] = {make_target()};
-    if (!g_depths.contains(state.depth)) g_depths[state.depth] = {make_texture(g_depth_format, kSize * u32(g_scale), kSize * u32(g_scale), SDL_GPU_TEXTUREUSAGE_DEPTH_STENCIL_TARGET | SDL_GPU_TEXTUREUSAGE_SAMPLER)};
+    if (!g_depths.contains(state.depth)) g_depths[state.depth] = {make_texture(g_depth_format, host_w(u32(kSize)), host_h(u32(kSize)), SDL_GPU_TEXTUREUSAGE_DEPTH_STENCIL_TARGET | SDL_GPU_TEXTUREUSAGE_SAMPLER)};
     g_ops.push_back({Op::Draw, state, u32(g_frame_vertices.size()), u32(triangles.size()), 0});
     g_frame_vertices.insert(g_frame_vertices.end(), triangles.begin(), triangles.end());
 }
 
 void copy_target(u32 from, u32 to, u32 width, u32 height) {
     if (!g_targets.contains(to)) g_targets[to] = {make_target()};
-    Op op{Op::Copy, {}, width * u32(g_scale), height * u32(g_scale), to};
+    Op op{Op::Copy, {}, host_w(width), host_h(height), to};
     op.state.target = from;
     g_ops.push_back(op);
 }
@@ -510,8 +542,8 @@ void present(u32 address, const u32 *pixels, u32 width, u32 height) {
         h = float(height);
     } else if (const auto it = g_targets.find(address); it != g_targets.end()) {
         g_shown = it->second.texture;
-        w *= float(g_scale);
-        h *= float(g_scale);
+        w = float(host_w(480));
+        h = float(host_h(272));
     }
     g_shown_w = w;
     g_shown_h = h;
@@ -522,7 +554,9 @@ void present(u32 address, const u32 *pixels, u32 width, u32 height) {
     u32 sw = 0, sh = 0;
     if (SDL_WaitAndAcquireGPUSwapchainTexture(cmd, g_window, &screen, &sw, &sh) && screen) {
         const float fit = std::min(float(sw) / w, float(sh) / h);
-        const u32 dw = std::min(sw, u32(w * fit + 0.5f)), dh = std::min(sh, u32(h * fit + 0.5f));
+        // The margin is whole pixels, so a picture made for this window can still be a hair off its shape.
+        const bool fills = !pixels && std::fabs(float(sw) / float(sh) - g_aspect) < 0.01f;
+        const u32 dw = fills ? sw : std::min(sw, u32(w * fit + 0.5f)), dh = fills ? sh : std::min(sh, u32(h * fit + 0.5f));
         SDL_GPUBlitInfo blit{};
         blit.source.texture = g_shown ? g_shown : g_white;
         blit.source.w = g_shown ? u32(w) : 1;

@@ -22,7 +22,7 @@ first opponent all work, with music, sound effects and movies.
 - Reverb is an approximation.
 - Only Linux has been tested, on an AMD GPU. There's no Windows build yet.
 
-It can draw at up to 8x the PSP's resolution (4K). What's known about the game is in
+It can draw at up to 8x the PSP's resolution (4K) and in any aspect ratio, see [below](#aspect-ratio). What's known about the game is in
 [games/acff/docs/FINDINGS.md](games/acff/docs/FINDINGS.md).
 
 ## Build
@@ -82,6 +82,15 @@ ENGLISH in the options that open.
 
 The keys can be changed under **SYSTEM**. Saves and `pc_settings.ini` are kept in `~/.local/share/circuit`, which
 **DATA FOLDER** opens.
+
+### Aspect ratio
+
+The picture takes the shape of the window. A wider or taller one shows more of the arena, nothing is stretched. Menus and
+the match display stay in the middle at their usual size, with their backgrounds drawn out to the edges, and movies keep
+the PSP's shape.
+
+**SYSTEM** can also hold it at a fixed ratio. For one that isn't listed, set it in `pc_settings.ini`, for example
+`aspect = 2.39:1`. Anything from 0.3:1 to 7:1 works. `30:17` is the PSP's own.
 
 `build/circuit --help` lists the options. `--no-launcher --disc <image>` goes straight into the game.
 

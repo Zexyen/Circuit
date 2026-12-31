@@ -40,6 +40,18 @@ u32 scripted(u64 vblank) {
     return held;
 }
 
+// "21:9" and the like, anything else takes the shape of the window.
+void apply_size() {
+    float w = 0, h = 0;
+    if (std::sscanf(setting("aspect").c_str(), "%f:%f", &w, &h) != 2 || !(w > 0 && h > 0)) {
+        int window_w = 480, window_h = 272;
+        if (g_window) SDL_GetWindowSizeInPixels(g_window, &window_w, &window_h);
+        w = float(std::max(window_w, 1));
+        h = float(std::max(window_h, 1));
+    }
+    gpu::set_size(std::clamp(std::atoi(setting("resolution").c_str()), 1, 8), w / h);
+}
+
 }  // namespace
 
 bool host_open(std::string &error) {
@@ -94,7 +106,7 @@ Pad host_pad() {
 }
 
 void host_apply_settings() {
-    gpu::set_scale(std::clamp(std::atoi(setting("resolution").c_str()), 1, 8));
+    apply_size();
     audio_set_volume(float(std::clamp(std::atoi(setting("master_volume").c_str()), 0, 100)) / 100.f);
     if (g_window) SDL_SetWindowFullscreen(g_window, setting("fullscreen") == "on");
 }
@@ -149,6 +161,7 @@ void host_vblank(u64 vblank) {
         settings |= event.type == SDL_EVENT_GAMEPAD_BUTTON_DOWN && g_gamepad && SDL_GetGamepadButton(g_gamepad, SDL_GAMEPAD_BUTTON_LEFT_STICK) && SDL_GetGamepadButton(g_gamepad, SDL_GAMEPAD_BUTTON_RIGHT_STICK);
     }
     if (settings) ui::run_settings();
+    apply_size();  // the window may have a new shape
     ge_present();
     host_ui_shot(vblank);
     if (g_opt.turbo) return;

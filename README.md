@@ -20,7 +20,7 @@ first opponent all work, with music, sound effects and movies.
 - Only the first stage has been tested, as the others unlock later in the game.
 - Ad hoc multiplayer, USB and importing teams from the original *Formula Front* don't work.
 - Reverb is an approximation.
-- Only Linux has been tested, on an AMD GPU. There's no Windows build yet.
+- It's been tested on Linux with an AMD GPU. The Windows build has only been tested under Wine, not on Windows itself.
 
 It can draw at up to 8x the PSP's resolution (4K) and in any aspect ratio, see [below](#aspect-ratio). What's known about the game is in
 [games/acff/docs/FINDINGS.md](games/acff/docs/FINDINGS.md).
@@ -73,6 +73,9 @@ that the launcher finds your disc and starts the game.
 [appimagetool](https://github.com/AppImage/appimagetool), and compiles the game again in an Ubuntu 24.04 container. An
 AppImage made from `build/circuit` would only run on systems as new as yours.
 
+`scripts/build_windows.sh` makes the Windows version from Linux, as a zip in `build/windows/`. It needs MinGW-w64's GCC and
+NASM (`sudo pacman -S mingw-w64-gcc nasm` on Arch).
+
 ## Play
 
 ```sh
@@ -99,7 +102,7 @@ ENGLISH in the options that open.
 | Start, Select | Enter, Backspace | Start, Back |
 
 The keys can be changed under **SYSTEM**. Saves and `pc_settings.ini` are kept in `~/.local/share/circuit`, which
-**DATA FOLDER** opens.
+**DATA FOLDER** opens. On Windows that's `%APPDATA%\circuit`.
 
 ### Aspect ratio
 
@@ -121,7 +124,7 @@ games/acff/
   port/              the PSP side of the port: kernel, graphics, sound, movies, saves, launcher
   docs/              what's known about the game
 launcher/            settings.json, every setting the launcher and F9 show
-scripts/             build_circuit.py, boot_test.py and build_appimage.sh
+scripts/             build_circuit.py, boot_test.py, build_appimage.sh and build_windows.sh
 ```
 
 The game's translated code (`games/acff/src/`), its executable and all build output come from your disc and are never

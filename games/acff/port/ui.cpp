@@ -470,7 +470,7 @@ bool run_launcher() {
     enum { Sortie, Assembly, System, DataFolder, Exit, Count };
     int at = disc.ok ? Sortie : Assembly;
     const char *labels[] = {"SORTIE", "ASSEMBLY", "SYSTEM", "DATA FOLDER", "EXIT"};
-    const std::string data = fs::absolute(g_opt.data).string();
+    const std::string data = fs::absolute(g_opt.data).generic_string();
     const std::string help[] = {"Play the game.", "Choose your own disc image of the game.", "Display, sound, keys and mouse. F9 opens this while playing too.", "Your saves and settings: " + data, "Close Circuit."};
     std::string note;  // takes the place of the help for a few seconds
     u64 note_until = 0;
@@ -512,7 +512,7 @@ bool run_launcher() {
         if (at == Sortie && disc.ok) { g_opt.disc = disc.path; host_title("Circuit"); return true; }
         if (at == Assembly) browse();
         if (at == System) { run_settings(); g_held = ~0u; }
-        if (at == DataFolder && !SDL_OpenURL(("file://" + data).c_str())) say("Couldn't open the folder: " + std::string(SDL_GetError()));
+        if (at == DataFolder && !SDL_OpenURL(((data[0] == '/' ? "file://" : "file:///") + data).c_str())) say("Couldn't open the folder: " + std::string(SDL_GetError()));
         if (at == Exit) return false;
     }
     return false;

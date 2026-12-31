@@ -27,7 +27,7 @@ find_program(GLSLC glslc REQUIRED)
 find_package(Python3 REQUIRED COMPONENTS Interpreter)
 
 file(GLOB SHADERS CONFIGURE_DEPENDS ${GAME}/port/shaders/*)
-set(ASSET_FILES ${ASSETS}/ge_vert_spv.h ${ASSETS}/ge_frag_spv.h ${ASSETS}/probe_vert_spv.h ${ASSETS}/probe_frag_spv.h ${ASSETS}/settings_catalog.h ${ASSETS}/embedded.h)
+set(ASSET_FILES ${ASSETS}/ge_vert_spv.h ${ASSETS}/ge_frag_spv.h ${ASSETS}/probe_vert_spv.h ${ASSETS}/probe_frag_spv.h ${ASSETS}/settings_catalog.h ${ASSETS}/embedded.h ${ASSETS}/circuit.ico)
 add_custom_command(
     OUTPUT ${ASSET_FILES}
     COMMAND ${Python3_EXECUTABLE} ${CMAKE_SOURCE_DIR}/scripts/gen_assets.py ${GLSLC} ${ASSETS}
@@ -54,5 +54,13 @@ target_include_directories(circuit PRIVATE ${ASSETS} third_party)
 target_compile_definitions(circuit PRIVATE ACFF_SHA256="${ACFF_SHA256}" CIRCUIT_VERSION="${CIRCUIT_VERSION}")
 target_link_libraries(circuit PRIVATE psprecomp_core SDL3::SDL3 PkgConfig::FFMPEG)
 if(NOT MSVC)
-    target_compile_options(circuit PRIVATE -Wall -Wextra)
+    target_compile_options(circuit PRIVATE $<$<COMPILE_LANGUAGE:CXX>:-Wall -Wextra>)
+endif()
+if(MINGW)
+    enable_language(RC)
+    target_sources(circuit PRIVATE ${GAME}/port/circuit.rc)
+    set_source_files_properties(${GAME}/port/circuit.rc PROPERTIES OBJECT_DEPENDS "${ASSETS}/circuit.ico;${GAME}/port/circuit.manifest")
+    set_target_properties(circuit PROPERTIES WIN32_EXECUTABLE ON)
+    # The game's functions call each other deeply, and Windows gives the main thread far less stack than the 8 MB Linux does.
+    target_link_options(circuit PRIVATE -static -Wl,--stack,16777216)
 endif()

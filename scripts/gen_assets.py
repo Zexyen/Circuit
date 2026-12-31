@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
-"""Turns the shaders, launcher/settings.json, the fonts, the icon and the logo into headers. CMake runs this."""
+"""Turns the shaders, launcher/settings.json, the fonts, the icon and the logo into headers, and the icon into an .ico. CMake runs this."""
 import json
+import struct
 import subprocess
 import sys
 from pathlib import Path
@@ -35,3 +36,7 @@ for name, file in (("kFontWide", PORT / "fonts/orbitron-700.ttf"), ("kFontText",
                    ("kLogo", ROOT / "assets/logo-light.png")):
     data += f"inline const unsigned char {name}[] = {{{','.join(map(str, file.read_bytes()))}}};\n"
 (out / "embedded.h").write_text(data)
+
+# An .ico can hold a PNG as it is, it only needs a header. 0x0 means 256x256.
+png = (ROOT / "assets/icon.png").read_bytes()
+(out / "circuit.ico").write_bytes(struct.pack("<3H4B2H2I", 0, 1, 1, 0, 0, 0, 0, 1, 32, len(png), 22) + png)

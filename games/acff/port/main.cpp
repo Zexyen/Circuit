@@ -10,6 +10,8 @@
 #include <cstdlib>
 #include <cstring>
 
+#include <SDL3/SDL_messagebox.h>
+
 extern "C" {
 #include <libavutil/mem.h>
 #include <libavutil/sha.h>
@@ -86,6 +88,10 @@ std::string sha256(const std::vector<u8> &data) {
 
 int fail(const std::string &why) {
     std::fprintf(stderr, "circuit: %s\n", why.c_str());
+#ifdef _WIN32
+    // There's no console on Windows, so it would just close without saying why.
+    if (!g_opt.headless) SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_ERROR, "Circuit", why.c_str(), nullptr);
+#endif
     return 1;
 }
 

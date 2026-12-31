@@ -5,6 +5,7 @@
 #include "psp.h"
 
 #include <algorithm>
+#include <chrono>
 #include <cstdio>
 #include <ctime>
 
@@ -477,9 +478,8 @@ void install_memory() {
         ret(c, t);
     });
     hle("UtilsForUser", 0x71EC4271, "sceKernelLibcGettimeofday", [](Ctx &c) {
-        std::timespec ts{};
-        std::timespec_get(&ts, TIME_UTC);
-        if (arg(c, 0)) { mem().store32(arg(c, 0), u32(ts.tv_sec)); mem().store32(arg(c, 0) + 4, u32(ts.tv_nsec / 1000)); }
+        const auto us = std::chrono::duration_cast<std::chrono::microseconds>(std::chrono::system_clock::now().time_since_epoch()).count();
+        if (arg(c, 0)) { mem().store32(arg(c, 0), u32(us / 1000000)); mem().store32(arg(c, 0) + 4, u32(us % 1000000)); }
         ret(c, 0);
     });
     hle("sceSuspendForUser", 0x090CCB3F, "sceKernelPowerTick", nothing);

@@ -1,6 +1,9 @@
-<p align="center"><img src="assets/icon.png" width="160" alt="Circuit"></p>
-
-# Circuit
+<h1 align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="assets/logo-dark.svg">
+    <img src="assets/logo-light.svg" width="480" alt="Circuit">
+  </picture>
+</h1>
 
 A native PC port of *Armored Core: Formula Front International* (PSP, ULJS-19001), built by static recompilation.
 The game's MIPS code is translated to C++ with [PSPRecomp](https://github.com/jessicanataliagta/PSPRecomp) and

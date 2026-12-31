@@ -4,6 +4,7 @@
     python3 scripts/boot_test.py            # about 15 seconds, needs your disc image and a GPU
 
 Passes if the port runs the whole way without an error and the match is really being drawn.
+It also checks that the launcher finds a disc that moved and starts the game.
 The pictures are kept in build/boot_test so you can look at them.
 """
 
@@ -34,6 +35,20 @@ def pixels(png: Path) -> bytes:
     return zlib.decompress(body)
 
 
+def launcher_problems(folder: Path) -> list[str]:
+    """The launcher has to find a disc that moved, past a file that isn't one, and start the game with it."""
+    folder.mkdir()
+    (folder / "a.iso").write_text("not a disc")
+    image, settings = folder / "moved here.ISO", folder / "pc_settings.ini"
+    image.symlink_to(disc())
+    settings.write_text(f"resolution = 1\ndisc = {folder / 'gone.iso'}\n")
+    result = subprocess.run([BUILD / "circuit", "--data", folder, "--headless", "--mute", "--turbo", "--vblanks", "120", "--keys", "20:cross"],
+                            capture_output=True, text=True, timeout=60, cwd=folder)
+    (folder / "log.txt").write_text(result.stderr)
+    problems = [] if "stopped after" in result.stderr else ["SORTIE didn't start the game"]
+    return problems + ([] if f"disc = {image}\n" in settings.read_text() else ["the launcher didn't remember the disc it found"])
+
+
 def main() -> None:
     BUILD.mkdir(exist_ok=True)
     folder = Path(tempfile.mkdtemp(prefix="boot_test-", dir=BUILD))
@@ -45,6 +60,7 @@ def main() -> None:
     (folder / "log.txt").write_text(result.stderr)
     problems = [] if result.returncode == 0 else [f"exit code {result.returncode}: {result.stderr.strip().splitlines()[-1]}"]
     problems += [line for line in result.stderr.splitlines() if "isn't supported yet" in line]
+    problems += launcher_problems(folder / "launcher")
     frames = [folder / f"{at:06}.png" for at in MATCH]
     if missing := [f.name for f in frames if not f.is_file()]:
         problems.append(f"no picture for {', '.join(missing)}")

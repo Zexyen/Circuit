@@ -31,7 +31,7 @@ set(ASSET_FILES ${ASSETS}/ge_vert_spv.h ${ASSETS}/ge_frag_spv.h ${ASSETS}/probe_
 add_custom_command(
     OUTPUT ${ASSET_FILES}
     COMMAND ${Python3_EXECUTABLE} ${CMAKE_SOURCE_DIR}/scripts/gen_assets.py ${GLSLC} ${ASSETS}
-    DEPENDS scripts/gen_assets.py launcher/settings.json assets/icon.png ${SHADERS}
+    DEPENDS scripts/gen_assets.py launcher/settings.json assets/icon.png assets/logo-light.png ${SHADERS}
     COMMENT "Compiling shaders and the settings catalog")
 
 file(GLOB LIFTED CONFIGURE_DEPENDS ${GENERATED}/*.cpp)

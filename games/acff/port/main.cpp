@@ -112,7 +112,7 @@ int main(int argc, char **argv) {
         if (!host_open(error)) return fail(error);
         if (g_opt.launcher && !ui::run_launcher()) { host_close(); return 0; }
         if (g_opt.disc.empty()) g_opt.disc = setting("disc");
-        if (!check_disc(g_opt.disc.string(), error)) { host_close(); return fail(error); }
+        if (!check_disc(g_opt.disc.string(), error)) { host_close(); return fail("'" + g_opt.disc.string() + "': " + error); }
         const auto elf = psprecomp::Elf32Image::from_bytes(read_disc_file(kProgram), "BOOT.BIN");
         (void)elf.load_and_relocate(runtime.memory());
         u32 end = 0;

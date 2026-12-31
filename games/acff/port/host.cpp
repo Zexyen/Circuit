@@ -132,6 +132,10 @@ void host_ui_shot(u64 clock) {
     gpu::screenshot(g_opt.shots / name);
 }
 
+void host_title(const char *title) {
+    if (g_window) SDL_SetWindowTitle(g_window, title);
+}
+
 void host_browse(void (*done)(void *, const char *const *, int), const SDL_DialogFileFilter *filters, int count) {
     if (g_window) SDL_ShowOpenFileDialog(done, nullptr, g_window, filters, count, nullptr, false);
 }

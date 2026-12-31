@@ -5,6 +5,7 @@
 
 Plays it twice at once, in the PSP's shape and in 21:9. Passes if the port runs the whole way without an error, the
 match is really being drawn and the wide picture has the same match in the middle with more of the arena around it.
+A third run stops at the central menu at 4x and checks that the two halves of its map join without a line.
 It also checks that the launcher finds a disc that moved and starts the game.
 The pictures are kept in build/boot_test so you can look at them.
 """
@@ -26,6 +27,7 @@ KEYS = [(500, CONFIRM), (800, "start"), (1000, CONFIRM),              # skip the
         *((2700 + i * 20, DOWN) for i in range(1, 6)),               # LEAGUE MATCH
         (2850, CONFIRM), (3050, CONFIRM), (3150, "right"), (3250, CONFIRM), (3450, CONFIRM)]
 MATCH = range(4800, 5401, 200)
+MENU = 2700
 
 
 def pixels(png: Path) -> list[bytes]:
@@ -62,6 +64,23 @@ def launcher_problems(folder: Path) -> list[str]:
     return problems + ([] if f"disc = {image}\n" in settings.read_text() else ["the launcher didn't remember the disc it found"])
 
 
+def seam_problems() -> list[str]:
+    """The map is two pictures that meet at x = 340. Upscaled, the filter used to leave a dark line there (#6)."""
+    folder = Path(tempfile.mkdtemp(prefix="boot_test-", dir=BUILD))
+    (folder / "pc_settings.ini").write_text("resolution = 4\naspect = 30:17\n")
+    result = subprocess.run([BUILD / "circuit", "--disc", disc(), "--data", folder, "--no-launcher", "--headless", "--mute", "--turbo",
+                             "--vblanks", str(MENU), "--keys", ",".join(f"{at}:{key}" for at, key in KEYS), "--shots", folder, "--shot-every", str(MENU)],
+                            capture_output=True, text=True, timeout=120)
+    (folder / "log.txt").write_text(result.stderr)
+    menu = folder / f"{MENU:06}.png"
+    if result.returncode or not menu.is_file():
+        return [f"4x: no picture of the central menu, see {folder}"]
+    # Plain land on both sides here, so nothing but the line can be darker.
+    row = pixels(menu)[150 * 4]
+    land = [row[x * 4] for x in range(337 * 4, 343 * 4)]
+    return [f"4x: there's a line down the map ({folder})"] if land[0] < 200 or max(land) - min(land) > 16 else []
+
+
 def play(aspect: str) -> tuple[list[str], list[list[bytes]], Path]:
     folder = Path(tempfile.mkdtemp(prefix="boot_test-", dir=BUILD))
     (folder / "pc_settings.ini").write_text(f"resolution = 1\naspect = {aspect}\n")
@@ -88,8 +107,9 @@ def play(aspect: str) -> tuple[list[str], list[list[bytes]], Path]:
 def main() -> None:
     BUILD.mkdir(exist_ok=True)
     with ThreadPoolExecutor() as pool:
+        seam = pool.submit(seam_problems)
         (problems, psp, folder), (wide_problems, wide, wide_folder) = pool.map(play, ("30:17", "21:9"))
-    problems += [f"21:9: {p}" for p in wide_problems]
+    problems += [f"21:9: {p}" for p in wide_problems] + seam.result()
     problems += launcher_problems(folder / "launcher")
     for at, small, big in zip(MATCH, psp, wide):
         margin = (len(big[0]) - len(small[0])) // 2

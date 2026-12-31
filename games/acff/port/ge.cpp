@@ -131,7 +131,24 @@ struct BoundTexture { u32 id = 0; gpu::Mapping map; bool target = false; };
 
 constexpr u32 kTextureBits[16] = {16, 16, 16, 32, 4, 8, 16, 32, 4, 8, 8};
 
-BoundTexture bind_texture(u32 target) {
+// Texels nobody can see are often black, and the filter mixes that into the visible ones beside them. That left a dark line
+// down the middle of the map, so they get the color of their neighbors instead.
+void color_invisible(std::vector<u32> &texels, s32 w, s32 h) {
+    const std::vector<u32> from = texels;
+    for (s32 y = 0; y < h; ++y)
+        for (s32 x = 0; x < w; ++x) {
+            if (from[std::size_t(y * w + x)] >> 24) continue;
+            u32 r = 0, g = 0, b = 0, a = 0;
+            for (s32 ny = std::max(0, y - 1); ny <= std::min(h - 1, y + 1); ++ny)
+                for (s32 nx = std::max(0, x - 1); nx <= std::min(w - 1, x + 1); ++nx) {
+                    const u32 c = from[std::size_t(ny * w + nx)], weight = c >> 24;
+                    r += (c & 255) * weight; g += ((c >> 8) & 255) * weight; b += ((c >> 16) & 255) * weight; a += weight;
+                }
+            if (a) texels[std::size_t(y * w + x)] = r / a | (g / a) << 8 | (b / a) << 16;
+        }
+}
+
+BoundTexture bind_texture(u32 target, bool hide_invisible) {
     const u32 w = 1u << (g_cmd[0xB8] & 15), h = 1u << ((g_cmd[0xB8] >> 8) & 15);
     if (w > 512 || h > 512) return {};
     const u32 address = ((g_cmd[0xA0] & 0xFFFFF0u) | (g_cmd[0xA8] << 8 & 0x0F000000u)), format = g_cmd[0xC3] & 15;
@@ -158,6 +175,7 @@ BoundTexture bind_texture(u32 target) {
     if (seen.epoch != g_epoch) seen = {g_epoch, hash_bytes(src, size, shape)};
     u64 key = seen.hash;
     if (indexed) key = (key ^ g_clut_hash) * 0x9E3779B97F4A7C15ull + g_cmd[0xC5];
+    if (hide_invisible) key = (key ^ 1) * 0x9E3779B97F4A7C15ull;
     if (const auto it = g_textures.find(key); it != g_textures.end()) { it->second.used = vblank_count(); return {it->second.id, {}, false}; }
 
     std::vector<u8> linear;
@@ -187,6 +205,7 @@ BoundTexture bind_texture(u32 target) {
             }
         }
     }
+    if (hide_invisible) color_invisible(out, s32(w), s32(h));
     const u32 id = gpu::upload(out.data(), w, h);
     g_textures[key] = {id, vblank_count()};
     return {id, {}, false};
@@ -444,10 +463,12 @@ gpu::State make_state(bool through, BoundTexture &texture) {
     s.fog = !through && (g_cmd[0x1F] & 1) != 0;
     s.fog_color = g_cmd[0xCF];
     if (g_cmd[0x1E] & 1) {
-        texture = bind_texture(s.target);
-        s.texture = texture.id;
         s.texture_func = u8(g_cmd[0xC9] & 7);
         s.texture_alpha = (g_cmd[0xC9] >> 8 & 1) != 0;
+        // Only where the texture's alpha really hides them: decal mode and other ways of blending still show the color.
+        const bool flat_on_screen = through || g_proj[11] == 0;
+        texture = bind_texture(s.target, flat_on_screen && s.texture_alpha && s.texture_func != 1 && s.blend && s.blend_src == 2);
+        s.texture = texture.id;
         s.double_color = (g_cmd[0xC9] >> 16 & 1) != 0;
         s.env_color = g_cmd[0xCA];
         s.linear = (g_cmd[0xC6] >> 8 & 1) != 0;
@@ -532,6 +553,23 @@ void reach_edges(const Screen &screen, bool textured, bool from_target) {
     }
 }
 
+// Letters and pictures sit right next to each other in their textures. Above the PSP's resolution the filter also reads
+// between the outermost texels and whatever is beside them, so stop it at the middle of the outermost ones.
+void keep_inside(float tex_w, float tex_h) {
+    for (std::size_t t = 0; t + 3 <= g_triangles.size(); t += 3) {
+        const std::span<gpu::Vertex, 3> corners(&g_triangles[t], 3);
+        const auto limit = [&](float gpu::Vertex::*tex, float size, u32 axis) {
+            const auto [least, most] = std::minmax({corners[0].*tex * size, corners[1].*tex * size, corners[2].*tex * size});
+            // The game's coordinates come out a hair off whole texels.
+            float low = std::floor(least + 0.01f) + 0.5f, high = std::ceil(most - 0.01f) - 0.5f;
+            if (low > high) low = high = (least + most) / 2;
+            for (gpu::Vertex &v : corners) { v.bounds[axis] = low / size; v.bounds[axis + 2] = high / size; }
+        };
+        limit(&gpu::Vertex::u, tex_w, 0);
+        limit(&gpu::Vertex::v, tex_h, 1);
+    }
+}
+
 void draw_primitive(u32 data) {
     const u32 count = data & 0xFFFF, type = (data >> 16) & 7, vtype = g_cmd[0x12];
     const bool through = (vtype >> 23) & 1;
@@ -611,7 +649,10 @@ void draw_primitive(u32 data) {
         default: return;
     }
     // The world is drawn in perspective, menus and effects aren't.
-    if ((through || g_proj[11] == 0) && (type == 6 || (type == 4 && count == 4))) reach_edges(screen, texture.id != 0, texture.target);
+    const bool flat_on_screen = through || g_proj[11] == 0;
+    if (flat_on_screen && (type == 6 || (type == 4 && count == 4))) reach_edges(screen, texture.id != 0, texture.target);
+    // Projected texture coordinates are divided later, so their corners say nothing about what's read.
+    if (flat_on_screen && texture.id && !texture.target && (through || (g_cmd[0xC0] & 3) != 1)) keep_inside(tw, th);
     if (!g_triangles.empty()) gpu::draw(state, g_triangles);
 }
 

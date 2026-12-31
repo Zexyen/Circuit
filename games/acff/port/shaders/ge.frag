@@ -13,6 +13,7 @@ layout(location = 0) in vec3 v_uvq;
 layout(location = 1) in vec4 v_color;
 layout(location = 2) in vec3 v_specular;
 layout(location = 3) in float v_fog;
+layout(location = 4) flat in vec4 v_bounds;
 layout(location = 0) out vec4 result;
 
 const int TEXTURE = 1, TEXTURE_ALPHA = 2, DOUBLE = 4, ALPHA_TEST = 8, COLOR_TEST = 16, FOG = 32, DOUBLE_ALPHA = 64;
@@ -34,7 +35,7 @@ void main() {
     int f = flags.x;
     vec4 c = v_color;
     if ((f & TEXTURE) != 0) {
-        vec4 t = texture(image, v_uvq.xy / v_uvq.z);
+        vec4 t = texture(image, clamp(v_uvq.xy / v_uvq.z, v_bounds.xy, v_bounds.zw));
         bool use_alpha = (f & TEXTURE_ALPHA) != 0;
         switch (flags.y) {
             case 0: c.rgb *= t.rgb; break;

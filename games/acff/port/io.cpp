@@ -205,9 +205,9 @@ bool open_disc(const fs::path &path, std::string &error) {
     g_disc.close();
     g_found.clear();
     g_disc.open(path, std::ios::binary);
-    if (!g_disc) { error = "can't open " + path.string(); return false; }
+    if (!g_disc) { error = "Can't open the disc image"; return false; }
     const auto header = read_sectors(16, kSector);
-    if (header.size() != kSector || std::memcmp(&header[1], "CD001", 5) != 0) { error = path.string() + " isn't a disc image"; return false; }
+    if (header.size() != kSector || std::memcmp(&header[1], "CD001", 5) != 0) { error = "This isn't a disc image"; return false; }
     return true;
 }
 

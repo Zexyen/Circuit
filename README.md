@@ -1,6 +1,9 @@
-<p align="center"><img src="assets/icon.png" width="160" alt="Circuit"></p>
-
-# Circuit
+<h1 align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="assets/logo-dark.svg">
+    <img src="assets/logo-light.svg" width="480" alt="Circuit">
+  </picture>
+</h1>
 
 A native PC port of *Armored Core: Formula Front International* (PSP, ULJS-19001), built by static recompilation.
 The game's MIPS code is translated to C++ with [PSPRecomp](https://github.com/jessicanataliagta/PSPRecomp) and
@@ -49,7 +52,8 @@ sudo pacman -S clang cmake ninja shaderc sdl3 ffmpeg
 
    This takes a minute or two. After a change in `games/acff/port/`, `build` on its own is enough.
 
-`python3 scripts/boot_test.py` then plays a new game up to the middle of a match and checks that it's drawn.
+`python3 scripts/boot_test.py` then plays a new game up to the middle of a match and checks that it's drawn. It also checks
+that the launcher finds your disc and starts the game.
 
 ## Play
 
@@ -57,8 +61,11 @@ sudo pacman -S clang cmake ninja shaderc sdl3 ffmpeg
 build/circuit
 ```
 
-The launcher checks your disc image and starts the game with **SORTIE**. Settings are under **SYSTEM**, and F9 (or both
-sticks pressed in) opens them while playing. F11 switches fullscreen.
+This opens the Affogato launcher. It looks for your disc image in the folder you start it from, next to `circuit` and in
+`~/.local/share/circuit`, checks that it's the right version and remembers where it is. If yours is somewhere else, choose
+it under **ASSEMBLY**. **SORTIE** then starts the game in the same window.
+
+Settings are under **SYSTEM**, and F9 (or both sticks pressed in) opens them while playing. F11 switches fullscreen.
 
 The game is Japanese, so **Circle confirms and Cross goes back**. It starts in Japanese as well: pick NEW GAME, then
 ENGLISH in the options that open.
@@ -73,7 +80,8 @@ ENGLISH in the options that open.
 | L, R | Q, E | shoulder buttons |
 | Start, Select | Enter, Backspace | Start, Back |
 
-The keys can be changed under **SYSTEM**. Saves and `pc_settings.ini` are kept in `~/.local/share/circuit`.
+The keys can be changed under **SYSTEM**. Saves and `pc_settings.ini` are kept in `~/.local/share/circuit`, which
+**DATA FOLDER** opens.
 
 ### Aspect ratio
 

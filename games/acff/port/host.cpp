@@ -1,4 +1,5 @@
 // The window, the controls and keeping the game at the PSP's speed.
+#include "embedded.h"
 #include "gpu.h"
 #include "settings.h"
 #include "ui.h"
@@ -62,6 +63,9 @@ bool host_open(std::string &error) {
         if (setting("fullscreen") == "on") flags |= SDL_WINDOW_FULLSCREEN;
         g_window = SDL_CreateWindow("Circuit", 1280, 725, flags);
         if (!g_window) { error = SDL_GetError(); return false; }
+        SDL_Surface *icon = SDL_LoadPNG_IO(SDL_IOFromConstMem(kIcon, sizeof kIcon), true);
+        SDL_SetWindowIcon(g_window, icon);
+        SDL_DestroySurface(icon);
     }
     if (!gpu::open(g_window, error)) return false;
     host_apply_settings();
@@ -138,6 +142,10 @@ void host_ui_shot(u64 clock) {
     char name[32];
     std::snprintf(name, sizeof name, "%06llu.png", (unsigned long long)clock);
     gpu::screenshot(g_opt.shots / name);
+}
+
+void host_title(const char *title) {
+    if (g_window) SDL_SetWindowTitle(g_window, title);
 }
 
 void host_browse(void (*done)(void *, const char *const *, int), const SDL_DialogFileFilter *filters, int count) {

@@ -5,6 +5,7 @@
 
 Plays it twice at once, in the PSP's shape and in 21:9. Passes if the port runs the whole way without an error, the
 match is really being drawn and the wide picture has the same match in the middle with more of the arena around it.
+It also checks that the launcher finds a disc that moved and starts the game.
 The pictures are kept in build/boot_test so you can look at them.
 """
 
@@ -46,6 +47,20 @@ def pixels(png: Path) -> list[bytes]:
     return rows
 
 
+def launcher_problems(folder: Path) -> list[str]:
+    """The launcher has to find a disc that moved, past a file that isn't one, and start the game with it."""
+    folder.mkdir()
+    (folder / "a.iso").write_text("not a disc")
+    image, settings = folder / "moved here.ISO", folder / "pc_settings.ini"
+    image.symlink_to(disc())
+    settings.write_text(f"resolution = 1\ndisc = {folder / 'gone.iso'}\n")
+    result = subprocess.run([BUILD / "circuit", "--data", folder, "--headless", "--mute", "--turbo", "--vblanks", "120", "--keys", "20:cross"],
+                            capture_output=True, text=True, timeout=60, cwd=folder)
+    (folder / "log.txt").write_text(result.stderr)
+    problems = [] if "stopped after" in result.stderr else ["SORTIE didn't start the game"]
+    return problems + ([] if f"disc = {image}\n" in settings.read_text() else ["the launcher didn't remember the disc it found"])
+
+
 def play(aspect: str) -> tuple[list[str], list[list[bytes]], Path]:
     folder = Path(tempfile.mkdtemp(prefix="boot_test-", dir=BUILD))
     (folder / "pc_settings.ini").write_text(f"resolution = 1\naspect = {aspect}\n")
@@ -74,6 +89,7 @@ def main() -> None:
     with ThreadPoolExecutor() as pool:
         (problems, psp, folder), (wide_problems, wide, wide_folder) = pool.map(play, ("30:17", "21:9"))
     problems += [f"21:9: {p}" for p in wide_problems]
+    problems += launcher_problems(folder / "launcher")
     for at, small, big in zip(MATCH, psp, wide):
         margin = (len(big[0]) - len(small[0])) // 2
         if len(big) != 272 or margin != 77 * 4:

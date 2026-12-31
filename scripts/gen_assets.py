@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Turns the shaders, launcher/settings.json, the fonts and the icon into headers. CMake runs this."""
+"""Turns the shaders, launcher/settings.json, the fonts, the icon and the logo into headers. CMake runs this."""
 import json
 import subprocess
 import sys
@@ -31,6 +31,7 @@ text += "inline const std::vector<SettingTab> kSettingTabs = {" + ", ".join(f"{{
 (out / "settings_catalog.h").write_text(text)
 
 data = "#pragma once\n"
-for name, file in (("kFontWide", PORT / "fonts/orbitron-700.ttf"), ("kFontText", PORT / "fonts/rajdhani-600.ttf"), ("kIcon", ROOT / "assets/icon.png")):
+for name, file in (("kFontWide", PORT / "fonts/orbitron-700.ttf"), ("kFontText", PORT / "fonts/rajdhani-600.ttf"), ("kIcon", ROOT / "assets/icon.png"),
+                   ("kLogo", ROOT / "assets/logo-light.png")):
     data += f"inline const unsigned char {name}[] = {{{','.join(map(str, file.read_bytes()))}}};\n"
 (out / "embedded.h").write_text(data)

@@ -98,6 +98,7 @@ void host_event(const SDL_Event &event);
 void host_ui_size(int &width, int &height);
 void host_window_to_ui(float x, float y, float &ui_x, float &ui_y);
 void host_ui_shot(u64 clock);
+void host_title(const char *title);
 void host_browse(void (*done)(void *, const char *const *, int), const SDL_DialogFileFilter *filters, int count);
 
 // main.cpp

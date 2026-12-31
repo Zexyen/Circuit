@@ -18,11 +18,12 @@ from pathlib import Path
 
 from build_circuit import BUILD, disc
 
-CONFIRM, BACK = "circle", "cross"
+# The mouse does the confirming and moving down, so its default buttons get tested too.
+CONFIRM, BACK, DOWN = "mouse_left", "mouse_right", "wheel_down"
 KEYS = [(500, CONFIRM), (800, "start"), (1000, CONFIRM),              # skip the movie, NEW GAME
         (1300, "right"), (1450, BACK), (1800, CONFIRM),               # English
         (2000, CONFIRM), (2200, CONFIRM), (2400, BACK), (2500, CONFIRM),  # a team name
-        *((2700 + i * 20, "down") for i in range(1, 6)),               # LEAGUE MATCH
+        *((2700 + i * 20, DOWN) for i in range(1, 6)),               # LEAGUE MATCH
         (2850, CONFIRM), (3050, CONFIRM), (3150, "right"), (3250, CONFIRM), (3450, CONFIRM)]
 MATCH = range(4800, 5401, 200)
 

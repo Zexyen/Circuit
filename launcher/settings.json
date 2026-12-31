@@ -37,6 +37,19 @@
         {"key": "bind.keyboard.start", "label": "Start", "default": "Return", "kind": "key", "help": "Press ENTER, then the key you want. DELETE goes back to the default."},
         {"key": "bind.keyboard.select", "label": "Select", "default": "Backspace", "kind": "key", "help": "Press ENTER, then the key you want. DELETE goes back to the default."}
       ]
+    },
+    {
+      "id": "mouse",
+      "title": "MOUSE",
+      "rows": [
+        {"key": "bind.mouse.left", "label": "Left button", "values": ["none", "circle", "cross", "square", "triangle", "l", "r", "start", "select", "up", "down", "left", "right", "stick"], "labels": ["Nothing", "Circle (confirm)", "Cross (back)", "Square", "Triangle", "L", "R", "Start", "Select", "Up", "Down", "Left", "Right", "Stick (drag)"], "default": "circle", "kind": "choice", "help": "What it presses in the game. Stick (drag): hold it and move the mouse."},
+        {"key": "bind.mouse.right", "label": "Right button", "values": ["none", "circle", "cross", "square", "triangle", "l", "r", "start", "select", "up", "down", "left", "right", "stick"], "labels": ["Nothing", "Circle (confirm)", "Cross (back)", "Square", "Triangle", "L", "R", "Start", "Select", "Up", "Down", "Left", "Right", "Stick (drag)"], "default": "cross", "kind": "choice", "help": "What it presses in the game. Stick (drag): hold it and move the mouse."},
+        {"key": "bind.mouse.middle", "label": "Middle button", "values": ["none", "circle", "cross", "square", "triangle", "l", "r", "start", "select", "up", "down", "left", "right", "stick"], "labels": ["Nothing", "Circle (confirm)", "Cross (back)", "Square", "Triangle", "L", "R", "Start", "Select", "Up", "Down", "Left", "Right", "Stick (drag)"], "default": "stick", "kind": "choice", "help": "What it presses in the game. Stick (drag): hold it and move the mouse."},
+        {"key": "bind.mouse.x1", "label": "Back side button", "values": ["none", "circle", "cross", "square", "triangle", "l", "r", "start", "select", "up", "down", "left", "right", "stick"], "labels": ["Nothing", "Circle (confirm)", "Cross (back)", "Square", "Triangle", "L", "R", "Start", "Select", "Up", "Down", "Left", "Right", "Stick (drag)"], "default": "l", "kind": "choice", "help": "What it presses in the game. Stick (drag): hold it and move the mouse."},
+        {"key": "bind.mouse.x2", "label": "Forward side button", "values": ["none", "circle", "cross", "square", "triangle", "l", "r", "start", "select", "up", "down", "left", "right", "stick"], "labels": ["Nothing", "Circle (confirm)", "Cross (back)", "Square", "Triangle", "L", "R", "Start", "Select", "Up", "Down", "Left", "Right", "Stick (drag)"], "default": "r", "kind": "choice", "help": "What it presses in the game. Stick (drag): hold it and move the mouse."},
+        {"key": "bind.mouse.wheel_up", "label": "Wheel up", "values": ["none", "circle", "cross", "square", "triangle", "l", "r", "start", "select", "up", "down", "left", "right"], "labels": ["Nothing", "Circle (confirm)", "Cross (back)", "Square", "Triangle", "L", "R", "Start", "Select", "Up", "Down", "Left", "Right"], "default": "up", "kind": "choice", "help": "Each notch of the wheel presses it once."},
+        {"key": "bind.mouse.wheel_down", "label": "Wheel down", "values": ["none", "circle", "cross", "square", "triangle", "l", "r", "start", "select", "up", "down", "left", "right"], "labels": ["Nothing", "Circle (confirm)", "Cross (back)", "Square", "Triangle", "L", "R", "Start", "Select", "Up", "Down", "Left", "Right"], "default": "down", "kind": "choice", "help": "Each notch of the wheel presses it once."}
+      ]
     }
   ]
 }

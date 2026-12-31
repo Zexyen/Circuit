@@ -5,6 +5,7 @@
       "title": "DISPLAY",
       "rows": [
         {"key": "resolution", "label": "Resolution", "values": ["1", "2", "3", "4", "6", "8"], "labels": ["PSP (480x272)", "2x", "3x", "4x (1080p)", "6x", "8x (4K)"], "default": "4", "kind": "choice", "help": "How sharp the game is drawn. 4x matches a 1080p screen, 8x a 4K one."},
+        {"key": "aspect", "label": "Aspect ratio", "values": ["window", "30:17", "4:3", "16:10", "16:9", "21:9", "32:9"], "labels": ["Fill the window", "PSP (30:17)", "4:3", "16:10", "16:9", "21:9", "32:9"], "default": "window", "kind": "choice", "help": "Shows more of the arena instead of stretching it. pc_settings.ini takes any other ratio too."},
         {"key": "fullscreen", "label": "Fullscreen", "values": ["off", "on"], "labels": ["Off", "On"], "default": "off", "kind": "choice", "help": "F11 or Alt+Enter also switches it."}
       ]
     },

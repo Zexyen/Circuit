@@ -37,11 +37,17 @@ struct State {
 
 bool open(SDL_Window *window, std::string &error);
 void close();
-void set_scale(int scale);
+// `aspect` is the shape of the picture. The PSP's screen sits in the middle of it, with a margin on two sides.
+void set_size(int scale, float aspect);
+struct Margin { float x, y; };
+Margin margin();  // on each side, in PSP pixels
+constexpr float kSize = 512;  // PSP pixels a target covers in both directions, without the margin
 u32 upload(const u32 *rgba, u32 width, u32 height);
 void release(u32 texture);
+// Turns the game's texture coordinates into the host's, u * scale_u + offset_u.
+struct Mapping { float scale_u = 1, scale_v = 1, offset_u = 0, offset_v = 0; };
 // The framebuffer at `address` as a texture, or 0 if nothing was drawn there.
-u32 target_texture(u32 address, u32 drawing_to, float &scale_u, float &scale_v, u32 width, u32 height);
+u32 target_texture(u32 address, u32 drawing_to, Mapping &map, u32 width, u32 height);
 bool has_target(u32 address);
 void draw(const State &state, const std::vector<Vertex> &triangles);
 // Copies the top left of one target to another, making it if needed.

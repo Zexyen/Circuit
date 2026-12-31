@@ -9,8 +9,8 @@ A native PC port of *Armored Core: Formula Front International* (PSP, ULJS-19001
 The game's MIPS code is translated to C++ with [PSPRecomp](https://github.com/jessicanataliagta/PSPRecomp) and
 compiled into a normal executable. It runs directly on your machine, not in an emulator.
 
-> **No game material here.** This repository holds no game code, assets or disc images. You need your own disc image
-> of the game, and everything taken from it stays on your machine.
+> **You need your own disc image of the game.** This repository holds no game code, assets or disc images. The AppImage on
+> the releases page does contain the game's translated code, but none of its assets, and it won't start without your disc.
 
 ## Status
 
@@ -24,6 +24,20 @@ first opponent all work, with music, sound effects and movies.
 
 It can draw at up to 8x the PSP's resolution (4K) and in any aspect ratio, see [below](#aspect-ratio). What's known about the game is in
 [games/acff/docs/FINDINGS.md](games/acff/docs/FINDINGS.md).
+
+## Download
+
+1. Get the AppImage from the [latest release](https://github.com/Zexyen/Circuit/releases/latest). It needs Linux x86-64
+   with glibc 2.38 or newer (about as new as Ubuntu 24.04) and a GPU with Vulkan.
+2. Put it in the same folder as your disc image.
+3. Make it executable and start it:
+
+   ```sh
+   chmod +x Circuit-*-x86_64.AppImage
+   ./Circuit-*-x86_64.AppImage
+   ```
+
+[Play](#play) has the controls and settings.
 
 ## Build
 
@@ -55,15 +69,19 @@ sudo pacman -S clang cmake ninja shaderc sdl3 ffmpeg
 `python3 scripts/boot_test.py` then plays a new game up to the middle of a match and checks that it's drawn. It also checks
 that the launcher finds your disc and starts the game.
 
+`scripts/build_appimage.sh` packs the result into `build/appimage/`. It needs Docker and
+[appimagetool](https://github.com/AppImage/appimagetool), and compiles the game again in an Ubuntu 24.04 container. An
+AppImage made from `build/circuit` would only run on systems as new as yours.
+
 ## Play
 
 ```sh
 build/circuit
 ```
 
-This opens the Affogato launcher. It looks for your disc image in the folder you start it from, next to `circuit` and in
-`~/.local/share/circuit`, checks that it's the right version and remembers where it is. If yours is somewhere else, choose
-it under **ASSEMBLY**. **SORTIE** then starts the game in the same window.
+This opens the Affogato launcher, and so does the AppImage. It looks for your disc image in the folder you start it from,
+next to `circuit` and in `~/.local/share/circuit`, checks that it's the right version and remembers where it is. If yours
+is somewhere else, choose it under **ASSEMBLY**. **SORTIE** then starts the game in the same window.
 
 Settings are under **SYSTEM**, and F9 (or both sticks pressed in) opens them while playing. F11 switches fullscreen.
 
@@ -103,7 +121,7 @@ games/acff/
   port/              the PSP side of the port: kernel, graphics, sound, movies, saves, launcher
   docs/              what's known about the game
 launcher/            settings.json, every setting the launcher and F9 show
-scripts/             build_circuit.py, and boot_test.py
+scripts/             build_circuit.py, boot_test.py and build_appimage.sh
 ```
 
 The game's translated code (`games/acff/src/`), its executable and all build output come from your disc and are never

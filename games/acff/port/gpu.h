@@ -12,6 +12,7 @@ struct Vertex {
     float u, v, q;
     u32 color, specular;
     float fog;
+    float bounds[4] = {-1e9f, -1e9f, 1e9f, 1e9f};  // the texture is read no further than this: left, top, right, bottom
 };
 
 struct State {

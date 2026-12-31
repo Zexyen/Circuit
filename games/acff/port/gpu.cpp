@@ -144,6 +144,7 @@ SDL_GPUGraphicsPipeline *pipeline(const State &s) {
         {2, 0, SDL_GPU_VERTEXELEMENTFORMAT_UBYTE4_NORM, offsetof(Vertex, color)},
         {3, 0, SDL_GPU_VERTEXELEMENTFORMAT_UBYTE4_NORM, offsetof(Vertex, specular)},
         {4, 0, SDL_GPU_VERTEXELEMENTFORMAT_FLOAT, offsetof(Vertex, fog)},
+        {5, 0, SDL_GPU_VERTEXELEMENTFORMAT_FLOAT4, offsetof(Vertex, bounds)},
     };
     SDL_GPUColorTargetDescription color{};
     color.format = SDL_GPU_TEXTUREFORMAT_R8G8B8A8_UNORM;
@@ -161,7 +162,7 @@ SDL_GPUGraphicsPipeline *pipeline(const State &s) {
     SDL_GPUGraphicsPipelineCreateInfo info{};
     info.vertex_shader = g_vertex_shader;
     info.fragment_shader = g_fragment_shader;
-    info.vertex_input_state = {&buffer, 1, attributes, 5};
+    info.vertex_input_state = {&buffer, 1, attributes, 6};
     info.primitive_type = SDL_GPU_PRIMITIVETYPE_TRIANGLELIST;
     info.rasterizer_state.cull_mode = s.cull ? SDL_GPU_CULLMODE_BACK : SDL_GPU_CULLMODE_NONE;
     info.rasterizer_state.front_face = s.cull_ccw ? SDL_GPU_FRONTFACE_CLOCKWISE : SDL_GPU_FRONTFACE_COUNTER_CLOCKWISE;

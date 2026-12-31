@@ -19,6 +19,8 @@
 #include <fstream>
 #include <mutex>
 
+namespace fs = std::filesystem;
+
 namespace circuit::ui {
 namespace {
 
@@ -149,10 +151,21 @@ Image load_image(SDL_IOStream *io) {
 void image(Rect r, const Image &img) {
     if (img.pixels.empty()) return;
     const int x0 = int(r.x * g_s), y0 = int(r.y * g_s), w = int(r.w * g_s), h = int(r.h * g_s);
+    // Averages everything behind each pixel, otherwise the logo gets jagged edges when it's shrunk.
     for (int y = 0; y < h; ++y)
         for (int x = 0; x < w; ++x) {
-            const u32 p = img.pixels[std::size_t(y * img.h / h) * std::size_t(img.w) + std::size_t(x * img.w / w)];
-            put(x0 + x, y0 + y, {u8(p), u8(p >> 8), u8(p >> 16), u8(p >> 24)});
+            const int left = x * img.w / w, right = std::max(left + 1, (x + 1) * img.w / w);
+            const int top = y * img.h / h, bottom = std::max(top + 1, (y + 1) * img.h / h);
+            u32 r = 0, g = 0, b = 0, a = 0;
+            for (int j = top; j < bottom; ++j)
+                for (int i = left; i < right; ++i) {
+                    const u32 p = img.pixels[std::size_t(j) * std::size_t(img.w) + std::size_t(i)], alpha = p >> 24;
+                    r += (p & 255) * alpha;
+                    g += (p >> 8 & 255) * alpha;
+                    b += (p >> 16 & 255) * alpha;
+                    a += alpha;
+                }
+            if (a) put(x0 + x, y0 + y, {u8(r / a), u8(g / a), u8(b / a), u8(a / u32((right - left) * (bottom - top)))});
         }
 }
 
@@ -268,14 +281,38 @@ Disc check(const std::string &path) {
     return d;
 }
 
+// The disc from last time, or one that's in the folder Circuit was started from, next to it or with the saves.
+Disc find_disc() {
+    if (!g_opt.disc.empty()) return check(g_opt.disc.string());
+    const Disc last = check(setting("disc"));
+    if (last.ok) return last;
+    std::error_code ec;
+    const char *program = SDL_GetBasePath();
+    for (const fs::path &folder : {fs::current_path(ec), fs::path(program ? program : ""), g_opt.data})
+        for (fs::directory_iterator it(folder, ec), end; !ec && it != end; it.increment(ec)) {
+            std::error_code unreadable;
+            if (SDL_strcasecmp(it->path().extension().string().c_str(), ".iso") || !it->is_regular_file(unreadable)) continue;
+            const Disc found = check(fs::absolute(it->path(), unreadable).string());
+            if (!found.ok) continue;
+            set_setting("disc", found.path);
+            return found;
+        }
+    return last;
+}
+
+// The file dialog answers from another thread.
 std::mutex g_picked_lock;
-std::string g_picked;
+std::string g_picked, g_browse_error;
+std::atomic<bool> g_browsing = false;
 void SDLCALL on_picked(void *, const char *const *files, int) {
     const std::lock_guard lock(g_picked_lock);
-    if (files && files[0]) g_picked = files[0];
+    if (!files) g_browse_error = SDL_GetError();
+    else if (files[0]) g_picked = files[0];
+    g_browsing = false;
 }
 
 void browse() {
+    if (g_opt.headless || g_browsing.exchange(true)) return;
     static const SDL_DialogFileFilter filters[] = {{"PSP disc images", "iso"}, {"All files", "*"}};
     host_browse(on_picked, filters, 2);
 }
@@ -286,6 +323,7 @@ void run_settings() {
     g_held = ~0u;  // whatever opened this isn't also its first press
     int at_tab = 0, at = 0, binding = -1;
     const auto &tabs = setting_tabs();
+    const Rect back{1130, 676, 150, 44};
     const auto change = [](const SettingRow &row, const std::string &value) { set_setting(row.key, value); host_apply_settings(); };
     while (!g_quit) {
         const Input in = read_input();
@@ -297,7 +335,7 @@ void run_settings() {
             else if (in.key == SDL_SCANCODE_DELETE) { change(rows[std::size_t(binding)], rows[std::size_t(binding)].fallback); binding = -1; }
             else if (in.key != SDL_SCANCODE_UNKNOWN && in.key != SDL_SCANCODE_F9) { change(rows[std::size_t(binding)], SDL_GetScancodeName(in.key)); binding = -1; }
         } else {
-            if (in.escape || in.circle || in.settings) return;
+            if (in.escape || in.circle || in.settings || (in.clicked && back.has(in.x, in.y))) return;
             if (in.up) at = step(at, -1, count);
             if (in.down) at = step(at, 1, count);
             if (in.l || in.r) { at_tab = step(at_tab, in.r ? 1 : -1, int(tabs.size())); at = 0; continue; }
@@ -308,6 +346,7 @@ void run_settings() {
         }
 
         begin("SYSTEM", binding >= 0 ? "Press the new key. ESC leaves it as it was." : rows[std::size_t(at)].help);
+        if (binding < 0) text(1250, 684, 26, "ESC: back", kWhite, 1, Right);
         float x = 60;
         for (int i = 0; i < int(tabs.size()); ++i) {
             const float w = text(0, 0, 26, tabs[std::size_t(i)].title, kInk, 0, Left, 0, false) + 50;
@@ -423,44 +462,56 @@ int pick_save(Pick what, const std::vector<Slot> &slots, bool circle_confirms) {
 
 bool run_launcher() {
     g_held = ~0u;
-    Disc disc = check(!g_opt.disc.empty() ? g_opt.disc.string() : setting("disc"));
-    const Image icon = load_image(SDL_IOFromConstMem(kIcon, sizeof kIcon));
-    int at = disc.ok ? 0 : 1;
-    const char *labels[] = {"SORTIE", "ASSEMBLY", "SYSTEM", "EXIT"};
-    const char *help[] = {"Play the game.", "Choose your own disc image of the game.", "Display, sound and keys. F9 opens this while playing too.", "Close Circuit."};
+    host_title("Circuit \u00b7 Affogato Launcher");
+    Disc disc = find_disc();
+    const Image logo = load_image(SDL_IOFromConstMem(kLogo, sizeof kLogo));
+    enum { Sortie, Assembly, System, DataFolder, Exit, Count };
+    int at = disc.ok ? Sortie : Assembly;
+    const char *labels[] = {"SORTIE", "ASSEMBLY", "SYSTEM", "DATA FOLDER", "EXIT"};
+    const std::string data = fs::absolute(g_opt.data).string();
+    const std::string help[] = {"Play the game.", "Choose your own disc image of the game.", "Display, sound and keys. F9 opens this while playing too.", "Your saves and settings: " + data, "Close Circuit."};
+    std::string note;  // takes the place of the help for a few seconds
+    u64 note_until = 0;
+    const auto say = [&](const std::string &what) { note = what; note_until = SDL_GetTicks() + 6000; };
     while (!g_quit) {
         Input in = read_input();
         {
             const std::lock_guard lock(g_picked_lock);
             if (!g_picked.empty()) {
-                disc = check(std::exchange(g_picked, {}));
-                if (disc.ok) { set_setting("disc", disc.path); at = 0; }
+                // A wrong pick doesn't replace a disc that already works.
+                const Disc picked = check(std::exchange(g_picked, {}));
+                if (picked.ok) { disc = picked; set_setting("disc", disc.path); at = Sortie; note_until = 0; }
+                else say(picked.status + ": " + fs::path(picked.path).filename().string());
+            }
+            if (!g_browse_error.empty()) {
+                std::fprintf(stderr, "file dialog: %s\n", std::exchange(g_browse_error, {}).c_str());
+                say("The file dialog didn't open. Put the disc image in the data folder and start Circuit again.");
             }
         }
-        if (in.up) at = step(at, -1, 4);
-        if (in.down) at = step(at, 1, 4);
+        if (in.up) at = step(at, -1, Count);
+        if (in.down) at = step(at, 1, Count);
         if (in.settings) { run_settings(); g_held = ~0u; continue; }
         bool go = in.enter || in.cross;
-        begin("CIRCUIT", at == 0 && !disc.ok ? "Choose a disc image first." : help[at]);
-        for (int i = 0; i < 4; ++i) {
+        begin("LAUNCHER", SDL_GetTicks() < note_until ? note : g_browsing ? "Choose the disc image in the file dialog." : at == Sortie && !disc.ok ? "Choose a disc image first." : help[at]);
+        for (int i = 0; i < Count; ++i) {
             bool selected = i == at;
-            if (button({90, 130 + float(i) * 66, 320, 50}, labels[i], selected, in, i != 0 || disc.ok)) { at = i; go = true; }
+            if (button({90, 130 + float(i) * 66, 320, 50}, labels[i], selected, in, i != Sortie || disc.ok)) { at = i; go = true; }
             if (selected && in.moved) at = i;
         }
-        image({700, 96, 220, 220}, icon);
-        text(810, 326, 40, "FORMULA FRONT", kInk, 0, Center);
-        text(810, 370, 24, "Armored Core: Formula Front International", kFaint, 1, Center);
+        image({480, 130, 500, 113.4f}, logo);
+        text(492, 262, 26, "Armored Core: Formula Front International", kInk);
         heading(480, 440, 240, "DISC IMAGE");
         fill({480, 468, 500, 3}, kRed);
         text(492, 482, 28, disc.status, disc.ok ? kGood : kRed);
-        text(492, 518, 22, disc.path.empty() ? "Nothing is downloaded, the game comes from your disc." : std::filesystem::path(disc.path).filename().string(), kFaint, 1, Left, 480);
+        text(492, 518, 22, disc.path.empty() ? "Nothing is downloaded, the game comes from your disc." : fs::path(disc.path).filename().string(), kFaint, 1, Left, 480);
         text(492, 560, 22, "Version " CIRCUIT_VERSION, kFaint);
         end();
         if (!go) continue;
-        if (at == 0 && disc.ok) { g_opt.disc = disc.path; return true; }
-        if (at == 1) browse();
-        if (at == 2) { run_settings(); g_held = ~0u; }
-        if (at == 3) return false;
+        if (at == Sortie && disc.ok) { g_opt.disc = disc.path; host_title("Circuit"); return true; }
+        if (at == Assembly) browse();
+        if (at == System) { run_settings(); g_held = ~0u; }
+        if (at == DataFolder && !SDL_OpenURL(("file://" + data).c_str())) say("Couldn't open the folder: " + std::string(SDL_GetError()));
+        if (at == Exit) return false;
     }
     return false;
 }

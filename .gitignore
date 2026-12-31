@@ -1,0 +1,8 @@
+# Everything here comes from the disc and is never committed.
+*.iso
+*.chd
+/build/
+/games/*/extracted/
+/games/*/src/
+__pycache__/
+*.log

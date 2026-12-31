@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
+  <rect width="512" height="512" rx="96" fill="#16191d"/>
+  <!-- the track: a C-shaped circuit, open where the start line is -->
+  <path d="M372 172 L330 118 H190 L118 190 V322 L190 394 H330 L372 340" fill="none" stroke="#e6e6e6" stroke-width="52" stroke-linejoin="round"/>
+  <path d="M372 172 L330 118 H190 L118 190 V322 L190 394 H330 L372 340" fill="none" stroke="#16191d" stroke-width="6" stroke-dasharray="26 20" stroke-linejoin="round"/>
+  <path d="M250 214 H424 L398 256 H224 Z" fill="#d20a11"/>
+  <path d="M224 270 H398 L372 312 H198 Z" fill="#6c8ce2"/>
+</svg>

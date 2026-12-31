@@ -1,0 +1,14 @@
+{
+  "name": "Armored Core: Formula Front International (ULJS-19001)",
+  "title": "Armored Core: Formula Front",
+  "version": "0.1.0",
+  "iso": "../../Armored Core - Formula Front International (Japan) (En,Ja).iso",
+  "executable": "PSP_GAME/SYSDIR/BOOT.BIN",
+  "executable_sha256": "4ca44c5198a8c225b94040530ffef250db4169a3312bd462c4f48e8f2065b884",
+  "load_base": "0x08804000",
+  "release": {
+    "name": "ACFF-PC",
+    "app_name": "Circuit",
+    "github": "Zexyen/Circuit"
+  }
+}

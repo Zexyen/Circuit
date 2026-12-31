@@ -1,0 +1,41 @@
+{
+  "tabs": [
+    {
+      "id": "display",
+      "title": "DISPLAY",
+      "rows": [
+        {"key": "resolution", "label": "Resolution", "values": ["1", "2", "3", "4", "6", "8"], "labels": ["PSP (480x272)", "2x", "3x", "4x (1080p)", "6x", "8x (4K)"], "default": "4", "kind": "choice", "help": "How sharp the game is drawn. 4x matches a 1080p screen, 8x a 4K one."},
+        {"key": "fullscreen", "label": "Fullscreen", "values": ["off", "on"], "labels": ["Off", "On"], "default": "off", "kind": "choice", "help": "F11 or Alt+Enter also switches it."}
+      ]
+    },
+    {
+      "id": "audio",
+      "title": "AUDIO",
+      "rows": [
+        {"key": "master_volume", "label": "Master volume", "min": 0, "max": 100, "default": "100", "kind": "slider", "step": 5, "help": "On top of the BGM and SE volumes in the game's own options."}
+      ]
+    },
+    {
+      "id": "keyboard",
+      "title": "KEYBOARD",
+      "rows": [
+        {"key": "bind.keyboard.stick_up", "label": "Stick up", "default": "W", "kind": "key", "help": "Press ENTER, then the key you want. DELETE goes back to the default."},
+        {"key": "bind.keyboard.stick_down", "label": "Stick down", "default": "S", "kind": "key", "help": "Press ENTER, then the key you want. DELETE goes back to the default."},
+        {"key": "bind.keyboard.stick_left", "label": "Stick left", "default": "A", "kind": "key", "help": "Press ENTER, then the key you want. DELETE goes back to the default."},
+        {"key": "bind.keyboard.stick_right", "label": "Stick right", "default": "D", "kind": "key", "help": "Press ENTER, then the key you want. DELETE goes back to the default."},
+        {"key": "bind.keyboard.up", "label": "Up", "default": "Up", "kind": "key", "help": "Press ENTER, then the key you want. DELETE goes back to the default."},
+        {"key": "bind.keyboard.down", "label": "Down", "default": "Down", "kind": "key", "help": "Press ENTER, then the key you want. DELETE goes back to the default."},
+        {"key": "bind.keyboard.left", "label": "Left", "default": "Left", "kind": "key", "help": "Press ENTER, then the key you want. DELETE goes back to the default."},
+        {"key": "bind.keyboard.right", "label": "Right", "default": "Right", "kind": "key", "help": "Press ENTER, then the key you want. DELETE goes back to the default."},
+        {"key": "bind.keyboard.cross", "label": "Cross", "default": "K", "kind": "key", "help": "Press ENTER, then the key you want. DELETE goes back to the default."},
+        {"key": "bind.keyboard.circle", "label": "Circle", "default": "L", "kind": "key", "help": "Press ENTER, then the key you want. DELETE goes back to the default."},
+        {"key": "bind.keyboard.square", "label": "Square", "default": "J", "kind": "key", "help": "Press ENTER, then the key you want. DELETE goes back to the default."},
+        {"key": "bind.keyboard.triangle", "label": "Triangle", "default": "I", "kind": "key", "help": "Press ENTER, then the key you want. DELETE goes back to the default."},
+        {"key": "bind.keyboard.l", "label": "L", "default": "Q", "kind": "key", "help": "Press ENTER, then the key you want. DELETE goes back to the default."},
+        {"key": "bind.keyboard.r", "label": "R", "default": "E", "kind": "key", "help": "Press ENTER, then the key you want. DELETE goes back to the default."},
+        {"key": "bind.keyboard.start", "label": "Start", "default": "Return", "kind": "key", "help": "Press ENTER, then the key you want. DELETE goes back to the default."},
+        {"key": "bind.keyboard.select", "label": "Select", "default": "Backspace", "kind": "key", "help": "Press ENTER, then the key you want. DELETE goes back to the default."}
+      ]
+    }
+  ]
+}

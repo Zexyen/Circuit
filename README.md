@@ -98,8 +98,19 @@ ENGLISH in the options that open.
 | L, R | Q, E | shoulder buttons |
 | Start, Select | Enter, Backspace | Start, Back |
 
-The keys can be changed under **SYSTEM**. Saves and `pc_settings.ini` are kept in `~/.local/share/circuit`, which
-**DATA FOLDER** opens.
+The mouse works too:
+
+| Mouse | In the game |
+|---|---|
+| Left, right button | Circle (confirm), Cross (back) |
+| Wheel | D-pad up and down |
+| Hold the middle button and move | Analog stick |
+| Side buttons | L, R |
+
+The keys and mouse buttons can be changed under **SYSTEM**. There's no pointer in the game's own menus, so you move with
+the wheel or keys and click to confirm. The launcher and settings can be pointed at, and a right click goes back.
+
+Saves and `pc_settings.ini` are kept in `~/.local/share/circuit`, which **DATA FOLDER** opens.
 
 ### Aspect ratio
 

@@ -173,7 +173,7 @@ void image(Rect r, const Image &img) {
 
 struct Input {
     bool up = false, down = false, left = false, right = false, cross = false, circle = false, l = false, r = false, enter = false, escape = false, settings = false, erase = false;
-    bool clicked = false, moved = false;
+    bool clicked = false, moved = false, right_click = false;
     float x = -1, y = -1;
     SDL_Scancode key = SDL_SCANCODE_UNKNOWN;
 };
@@ -204,6 +204,8 @@ Input read_input() {
         }
         if (e.type == SDL_EVENT_MOUSE_MOTION) { mouse_x = e.motion.x; mouse_y = e.motion.y; in.moved = true; }
         if (e.type == SDL_EVENT_MOUSE_BUTTON_DOWN && e.button.button == SDL_BUTTON_LEFT) { mouse_x = e.button.x; mouse_y = e.button.y; in.clicked = true; }
+        if (e.type == SDL_EVENT_MOUSE_BUTTON_DOWN && e.button.button == SDL_BUTTON_RIGHT) in.right_click = true;
+        if (e.type == SDL_EVENT_MOUSE_WHEEL && e.wheel.integer_y) (e.wheel.integer_y > 0 ? in.up : in.down) = true;
     }
     host_window_to_ui(mouse_x, mouse_y, in.x, in.y);
     // Pads, and the --keys script, are polled: a press counts once, then repeats if it's held.
@@ -331,11 +333,11 @@ void run_settings() {
         const int count = int(rows.size());
         int turn = 0;
         if (binding >= 0) {
-            if (in.key == SDL_SCANCODE_ESCAPE) binding = -1;
+            if (in.key == SDL_SCANCODE_ESCAPE || in.right_click) binding = -1;
             else if (in.key == SDL_SCANCODE_DELETE) { change(rows[std::size_t(binding)], rows[std::size_t(binding)].fallback); binding = -1; }
             else if (in.key != SDL_SCANCODE_UNKNOWN && in.key != SDL_SCANCODE_F9) { change(rows[std::size_t(binding)], SDL_GetScancodeName(in.key)); binding = -1; }
         } else {
-            if (in.escape || in.circle || in.settings || (in.clicked && back.has(in.x, in.y))) return;
+            if (in.escape || in.right_click || in.circle || in.settings || (in.clicked && back.has(in.x, in.y))) return;
             if (in.up) at = step(at, -1, count);
             if (in.down) at = step(at, 1, count);
             if (in.l || in.r) { at_tab = step(at_tab, in.r ? 1 : -1, int(tabs.size())); at = 0; continue; }
@@ -345,7 +347,7 @@ void run_settings() {
             if (in.erase) change(rows[std::size_t(at)], rows[std::size_t(at)].fallback);
         }
 
-        begin("SYSTEM", binding >= 0 ? "Press the new key. ESC leaves it as it was." : rows[std::size_t(at)].help);
+        begin("SYSTEM", binding >= 0 ? "Press the new key. ESC or right click leaves it as it was." : rows[std::size_t(at)].help);
         if (binding < 0) text(1250, 684, 26, "ESC: back", kWhite, 1, Right);
         float x = 60;
         for (int i = 0; i < int(tabs.size()); ++i) {
@@ -407,7 +409,7 @@ int pick_save(Pick what, const std::vector<Slot> &slots, bool circle_confirms) {
     if (!saving) for (int i = 0; i < count; ++i) if (slots[std::size_t(i)].used) { at = i; break; }
     while (!g_quit) {
         const Input in = read_input();
-        const bool ok = in.enter || (circle_confirms ? in.circle : in.cross), back = in.escape || (circle_confirms ? in.cross : in.circle);
+        const bool ok = in.enter || (circle_confirms ? in.circle : in.cross), back = in.escape || in.right_click || (circle_confirms ? in.cross : in.circle);
         bool chosen = ok;
         const bool asking = confirm >= 0;
         if (asking) {
@@ -469,7 +471,7 @@ bool run_launcher() {
     int at = disc.ok ? Sortie : Assembly;
     const char *labels[] = {"SORTIE", "ASSEMBLY", "SYSTEM", "DATA FOLDER", "EXIT"};
     const std::string data = fs::absolute(g_opt.data).string();
-    const std::string help[] = {"Play the game.", "Choose your own disc image of the game.", "Display, sound and keys. F9 opens this while playing too.", "Your saves and settings: " + data, "Close Circuit."};
+    const std::string help[] = {"Play the game.", "Choose your own disc image of the game.", "Display, sound, keys and mouse. F9 opens this while playing too.", "Your saves and settings: " + data, "Close Circuit."};
     std::string note;  // takes the place of the help for a few seconds
     u64 note_until = 0;
     const auto say = [&](const std::string &what) { note = what; note_until = SDL_GetTicks() + 6000; };

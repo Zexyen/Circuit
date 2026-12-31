@@ -6,7 +6,7 @@
 Plays it twice at once, in the PSP's shape and in 21:9. Passes if the port runs the whole way without an error, the
 match is really being drawn and the wide picture has the same match in the middle with more of the arena around it.
 A third run stops at the central menu at 4x and checks that the two halves of its map join without a line.
-It also checks that the launcher finds a disc that moved and starts the game.
+It also checks that the launcher finds a disc that moved and starts the game, and that the opening movie ends without a hang.
 The pictures are kept in build/boot_test so you can look at them.
 """
 
@@ -81,6 +81,20 @@ def seam_problems() -> list[str]:
     return [f"4x: there's a line down the map ({folder})"] if land[0] < 200 or max(land) - min(land) > 16 else []
 
 
+def movie_problems() -> list[str]:
+    """The opening movie, not skipped. The game used to hang for many seconds after its last picture, about 5530 vblanks in."""
+    folder = Path(tempfile.mkdtemp(prefix="boot_test-", dir=BUILD))
+    result = subprocess.run([BUILD / "circuit", "--disc", disc(), "--data", folder, "--no-launcher", "--headless", "--mute", "--turbo",
+                             "--vblanks", "5700", "--shots", folder, "--shot-every", "100"], capture_output=True, text=True, timeout=120)
+    (folder / "log.txt").write_text(result.stderr)
+    times = [f.stat().st_mtime for f in sorted(folder.glob("*.png"))]
+    if result.returncode or len(times) != 57:
+        return [f"the opening movie didn't play to its end ({folder})"]
+    # 100 vblanks are 1.7 seconds on a PSP and take a fraction of that here.
+    slowest = max(b - a for a, b in zip(times, times[1:]))
+    return [f"the opening movie hung for {slowest:.0f} seconds ({folder})"] if slowest > 3 else []
+
+
 def play(aspect: str) -> tuple[list[str], list[list[bytes]], Path]:
     folder = Path(tempfile.mkdtemp(prefix="boot_test-", dir=BUILD))
     (folder / "pc_settings.ini").write_text(f"resolution = 1\naspect = {aspect}\n")
@@ -107,9 +121,9 @@ def play(aspect: str) -> tuple[list[str], list[list[bytes]], Path]:
 def main() -> None:
     BUILD.mkdir(exist_ok=True)
     with ThreadPoolExecutor() as pool:
-        seam = pool.submit(seam_problems)
+        seam, movie = pool.submit(seam_problems), pool.submit(movie_problems)
         (problems, psp, folder), (wide_problems, wide, wide_folder) = pool.map(play, ("30:17", "21:9"))
-    problems += [f"21:9: {p}" for p in wide_problems] + seam.result()
+    problems += [f"21:9: {p}" for p in wide_problems] + seam.result() + movie.result()
     problems += launcher_problems(folder / "launcher")
     for at, small, big in zip(MATCH, psp, wide):
         margin = (len(big[0]) - len(small[0])) // 2

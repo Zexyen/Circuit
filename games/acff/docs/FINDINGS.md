@@ -17,6 +17,8 @@
   success.
 - The movie decoder thread polls in a loop that only makes system calls, so system calls have to cost time or the main
   thread never gets to run.
+- When a movie ends, the same thread waits at `0x08A0DAC8` for its last pictures to be shown, in a loop without any system
+  calls. The port notices that the registers repeat and moves its clock to the next event.
 - The save screens are the PSP's own dialog in its list modes (4 load, 5 save, 6 delete), with eight slots called `S000`
   to `S007`. The port draws its own.
 - The scratchpad at `0x00010000` is used in matches.

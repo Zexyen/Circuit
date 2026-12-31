@@ -506,7 +506,14 @@ void install_memory() {
 
 // A busy loop never enters the kernel, so guest work has to move the clock on too.
 void on_guest_work(psprecomp::Runtime &, Ctx &c) {
-    g_now += 20;
+    static u32 calls = 0, pc = 0;
+    static auto registers = c.gpr;
+    // The movie player waits for its last pictures to be shown in a loop like that, and at the usual pace half a frame of
+    // it took 15 seconds. The same registers again mean nothing changes until another thread runs, so skip to that.
+    if (c.pc == pc && c.gpr == registers) g_now = std::max(g_now, next_event_time());
+    if (++calls % 64 == 0) g_now += 20;
+    // This can land on a different part of the loop each time, so what it's compared to has to stay for a while.
+    if (calls % 16 == 0) { pc = c.pc; registers = c.gpr; }
     reschedule(c);
 }
 
@@ -593,7 +600,7 @@ void install_kernel() {
     install_threads();
     install_memory();
     g_rt->register_function(kThreadExit, [](psprecomp::Runtime &, Ctx &c) { exit_thread(c, c.gpr[2], false); }, "thread exit");
-    psprecomp::set_runtime_starvation_hook(on_guest_work, 4096);
+    psprecomp::set_runtime_starvation_hook(on_guest_work, 64);
     after(kVblankUs, vblank);
 }
 
